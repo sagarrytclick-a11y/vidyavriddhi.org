@@ -67,6 +67,10 @@ API responds with an error. The endpoint is `POST /api/enquiry`.
 | `npm run lint` | Run ESLint |
 | `npm run build` | Create a production build |
 | `npm start` | Serve the production build; run `npm run build` first |
+| `npm run preview` | Build and preview the Worker locally with Wrangler |
+| `npm run deploy` | Build and deploy the Worker to Cloudflare |
+| `npm run upload` | Build and upload a new Worker version without deploying it |
+| `npm run cf-typegen` | Generate `cloudflare-env.d.ts` binding types |
 
 There is currently no test script in `package.json`.
 
@@ -99,12 +103,26 @@ deployment checklist, and outstanding launch items.
 
 ## Deployment
 
-Deploy as a Node.js Next.js application. Set production environment variables
-in the hosting provider's environment settings; local `.env.local` values are
-not deployed automatically. Before launch, verify the contact details in
-`app/site-config.ts`, configure and test SMTP delivery, and point the canonical
-domain at the deployment over HTTPS. Then submit the generated sitemap at
-`/sitemap.xml` to search webmaster tools.
+### Cloudflare Workers
+
+The project is configured for Cloudflare Workers through
+`@opennextjs/cloudflare` (`wrangler.jsonc` and `open-next.config.ts`). The Worker
+name is `vidyavriddhi-org`, and the `WORKER_SELF_REFERENCE` service binding must
+use the same name; a mismatch fails the deploy with Cloudflare error `10143`.
+
+- Deploy from the command line with `npm run deploy`, or let Cloudflare Workers
+  Builds run `npx opennextjs-cloudflare build` followed by
+  `npx wrangler deploy`.
+- Set production variables (`SMTP_*`, `MAIL_FROM`, `ENQUIRY_TO`, ...) in the
+  Worker's Variables and Secrets settings. Local `.env.local` values are not
+  deployed automatically.
+- If the Worker was created under a different name in the Cloudflare dashboard,
+  rename it there or update both `name` and the self-reference in
+  `wrangler.jsonc` to match.
+
+Before launch, verify the contact details in `app/site-config.ts`, configure and
+test SMTP delivery, point the canonical domain at the deployment over HTTPS, and
+submit the generated sitemap at `/sitemap.xml` to search webmaster tools.
 
 See the [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying)
-for hosting options and platform-specific instructions.
+for other hosting options.
