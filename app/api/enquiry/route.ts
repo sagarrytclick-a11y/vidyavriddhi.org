@@ -1,3 +1,5 @@
+import { connect as netConnect } from "node:net";
+import { connect as tlsConnect } from "node:tls";
 import nodemailer from "nodemailer";
 import { enquiryFieldErrors, enquirySchema } from "../../lib/enquiry-schema";
 import { siteConfig } from "../../site-config";
@@ -14,8 +16,8 @@ import { siteConfig } from "../../site-config";
  *   ENQUIRY_CC    optional extra recipient(s), comma-separated. Empty means
  *                 only `ENQUIRY_TO` gets the email.
  *
- * Runs on the default Node.js runtime — Cache Components is enabled, so a
- * `runtime` export is not allowed here.
+ * Runs on the Cloudflare Workers runtime through OpenNext (`wrangler.jsonc`),
+ * with `nodejs_compat` enabled for nodemailer's `node:net` / `node:tls` use.
  */
 
 function asText(value: string | undefined) {
@@ -60,12 +62,57 @@ function mailTransport() {
     host,
     port,
     secure,
+    // Never fall back to plaintext auth on a submission port.
+    requireTLS: !secure,
     auth: { user, pass },
     // SMTP servers can accept a TCP connection and then never answer. Without
     // these, the Worker would sit there until Cloudflare cancels the request.
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
     socketTimeout: 20_000,
+    /**
+     * workerd refuses an implicit-TLS connection to a bare IP address, but
+     * nodemailer resolves the hostname first and then connects to the IP. Open
+     * the socket ourselves, by hostname, and hand it to nodemailer.
+     */
+    getSocket(_options, callback) {
+      const socket = secure
+        ? tlsConnect({ host, port, servername: host, rejectUnauthorized: true })
+        : netConnect({ host, port });
+
+      const readyEvent = secure ? "secureConnect" : "connect";
+      let done = false;
+
+      const finish = (error: Error | null) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        socket.off(readyEvent, onReady);
+        socket.off("error", onError);
+
+        if (error) {
+          socket.destroy();
+          callback(error, {});
+        } else {
+          callback(
+            null,
+            secure
+              ? { connection: socket, secured: true }
+              : { connection: socket },
+          );
+        }
+      };
+
+      const timer = setTimeout(
+        () => finish(new Error(`Timed out connecting to ${host}:${port}`)),
+        10_000,
+      );
+      const onReady = () => finish(null);
+      const onError = (error: Error) => finish(error);
+
+      socket.once(readyEvent, onReady);
+      socket.once("error", onError);
+    },
   });
 }
 
