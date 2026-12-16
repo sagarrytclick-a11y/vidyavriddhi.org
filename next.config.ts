@@ -25,8 +25,11 @@ const nextConfig: NextConfig = {
     // render-blocking round trip before first paint.
     inlineCss: true,
   },
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Cache Components and Partial Prefetching are intentionally off: their
+  // timer scheduling depends on Node's `setTimeout` internals, which workerd
+  // does not implement, and OpenNext warns they are not fully supported on
+  // Cloudflare yet. The site is fully prerendered except for the enquiry API,
+  // so it loses nothing by keeping them disabled.
   turbopack: {
     rules: {
       "*.css": {

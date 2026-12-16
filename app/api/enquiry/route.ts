@@ -61,6 +61,31 @@ function mailTransport() {
     port,
     secure,
     auth: { user, pass },
+    // SMTP servers can accept a TCP connection and then never answer. Without
+    // these, the Worker would sit there until Cloudflare cancels the request.
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
+  });
+}
+
+/** Reject if `promise` takes longer than `ms`, so a stuck send can't hang the request. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`Timed out after ${ms}ms`));
+    }, ms);
+
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
   });
 }
 
@@ -197,16 +222,21 @@ export async function POST(request: Request) {
   });
 
   try {
-    await transport.sendMail({
-      from: asText(process.env.MAIL_FROM) || asText(process.env.SMTP_USER),
-      to: recipients,
-      // Absent unless ENQUIRY_CC is set, so one recipient stays the default.
-      cc: cc.length > 0 ? cc : undefined,
-      replyTo: `${fullName} <${email}>`,
-      subject: `New campaign enquiry — ${institution}`,
-      text,
-      html,
-    });
+    await withTimeout(
+      transport.sendMail({
+        from: asText(process.env.MAIL_FROM) || asText(process.env.SMTP_USER),
+        to: recipients,
+        // Absent unless ENQUIRY_CC is set, so one recipient stays the default.
+        cc: cc.length > 0 ? cc : undefined,
+        replyTo: `${fullName} <${email}>`,
+        subject: `New campaign enquiry — ${institution}`,
+        text,
+        html,
+      }),
+      // Slightly longer than the SMTP socket timeout so nodemailer reports the
+      // more specific error first.
+      25_000,
+    );
   } catch (error) {
     console.error("[enquiry] sending failed:", error);
 
