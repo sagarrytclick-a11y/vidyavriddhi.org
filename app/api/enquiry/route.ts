@@ -51,7 +51,17 @@ function mailTransport() {
   const user = asText(process.env.SMTP_USER);
   const pass = asText(process.env.SMTP_PASS);
 
-  if (!host || !user || !pass) return null;
+  if (!host || !user || !pass) {
+    const missing = [
+      !host && "SMTP_HOST",
+      !user && "SMTP_USER",
+      !pass && "SMTP_PASS",
+    ].filter(Boolean);
+    console.error(
+      `[enquiry] SMTP is not configured — missing Worker variable(s) or secret(s): ${missing.join(", ")}`,
+    );
+    return null;
+  }
 
   const port = Number(asText(process.env.SMTP_PORT)) || 465;
   const secure = process.env.SMTP_SECURE

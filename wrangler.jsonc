@@ -18,6 +18,19 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  // Non-secret runtime configuration. `.env` files are gitignored, so
+  // Cloudflare Workers Builds never sees them — the Worker gets these from
+  // here instead. The only value that must be added as a secret (dashboard
+  // "Variables and Secrets" or `wrangler secret put SMTP_PASS`) is SMTP_PASS.
+  "vars": {
+    "SMTP_HOST": "smtp.gmail.com",
+    "SMTP_PORT": "465",
+    "SMTP_SECURE": "true",
+    "SMTP_USER": "gauravvidyavrdhi@gmail.com",
+    "MAIL_FROM": "Vidya Vridhi Website <gauravvidyavrdhi@gmail.com>",
+    "ENQUIRY_TO": "sagarbishtz589@gmail.com",
+    "ENQUIRY_CC": "sagarbisdht409@gmail.com"
+  },
   "services": [
     {
       "binding": "WORKER_SELF_REFERENCE",

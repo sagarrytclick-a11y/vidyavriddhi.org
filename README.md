@@ -113,9 +113,14 @@ use the same name; a mismatch fails the deploy with Cloudflare error `10143`.
 - Deploy from the command line with `npm run deploy`, or let Cloudflare Workers
   Builds run `npx opennextjs-cloudflare build` followed by
   `npx wrangler deploy`.
-- Set production variables (`SMTP_*`, `MAIL_FROM`, `ENQUIRY_TO`, ...) in the
-  Worker's Variables and Secrets settings. Local `.env.local` values are not
-  deployed automatically.
+- Non-secret SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`,
+  `SMTP_USER`, `MAIL_FROM`, `ENQUIRY_TO`, `ENQUIRY_CC`) live in `vars` in
+  `wrangler.jsonc`, so the Worker has them even when built by Cloudflare
+  Workers Builds (which does not see the gitignored `.env`).
+- `SMTP_PASS` must be added once as a Worker secret in the Cloudflare
+  dashboard (Worker → Settings → Variables and Secrets) or with
+  `npx wrangler secret put SMTP_PASS`. Without it the enquiry API answers
+  `503` ("Our enquiry email is not set up yet").
 - If the Worker was created under a different name in the Cloudflare dashboard,
   rename it there or update both `name` and the self-reference in
   `wrangler.jsonc` to match.
