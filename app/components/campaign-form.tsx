@@ -18,16 +18,49 @@ type Status =
   | { state: "idle" }
   | { state: "sending" }
   | { state: "success"; message: string }
-  | { state: "error"; message: string; errors?: Record<string, string> };
+  | { state: "error"; message: string };
 
 const inputClass =
   "w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-brand-navy placeholder:text-slate-400 focus:border-brand-orange focus:outline-none focus:ring-2 focus:ring-brand-orange/20 disabled:bg-slate-50 aria-invalid:border-red-300 aria-invalid:ring-2 aria-invalid:ring-red-100";
 
 export default function CampaignForm() {
   const [status, setStatus] = useState<Status>({ state: "idle" });
-
-  const fieldErrors = status.state === "error" ? status.errors : undefined;
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const sending = status.state === "sending";
+
+  function clearFieldError(name: string) {
+    setFieldErrors((current) => {
+      if (!(name in current)) return current;
+      const next = { ...current };
+      delete next[name];
+      return next;
+    });
+  }
+
+  /**
+   * Validate the mobile number / email as soon as the visitor leaves the
+   * field, using the same schema the API uses, so mistakes are shown inline
+   * before the form is submitted.
+   */
+  async function validateField(event: React.FocusEvent<HTMLInputElement>) {
+    const { name, value } = event.currentTarget;
+    if ((name !== "mobile" && name !== "email") || value.trim() === "") return;
+
+    const { mobileField, emailField } = await loadValidation();
+    const parsed = (name === "mobile" ? mobileField : emailField).safeParse(
+      value,
+    );
+
+    setFieldErrors((current) => {
+      const next = { ...current };
+      if (parsed.success) {
+        delete next[name];
+      } else {
+        next[name] = parsed.error.issues[0]?.message ?? "Please check this field.";
+      }
+      return next;
+    });
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,14 +73,15 @@ export default function CampaignForm() {
     const parsed = enquirySchema.safeParse(payload);
 
     if (!parsed.success) {
+      setFieldErrors(enquiryFieldErrors(parsed.error));
       setStatus({
         state: "error",
         message: "Please check the highlighted fields and try again.",
-        errors: enquiryFieldErrors(parsed.error),
       });
       return;
     }
 
+    setFieldErrors({});
     setStatus({ state: "sending" });
 
     try {
@@ -62,12 +96,12 @@ export default function CampaignForm() {
         | null;
 
       if (!response.ok || !result?.ok) {
+        setFieldErrors(result?.errors ?? {});
         setStatus({
           state: "error",
           message:
             result?.message ??
             "Something went wrong while sending. Please try again.",
-          errors: result?.errors,
         });
         return;
       }
@@ -168,10 +202,10 @@ export default function CampaignForm() {
                 autoComplete="name"
                 disabled={sending}
                 placeholder="Enter your name"
-                aria-invalid={Boolean(fieldErrors?.fullName)}
+                aria-invalid={Boolean(fieldErrors.fullName)}
                 className={inputClass}
               />
-              {fieldErrors?.fullName && (
+              {fieldErrors.fullName && (
                 <span className="mt-1.5 block text-xs font-semibold text-red-600">
                   {fieldErrors.fullName}
                 </span>
@@ -186,14 +220,26 @@ export default function CampaignForm() {
                 type="tel"
                 name="mobile"
                 required
-                inputMode="tel"
+                minLength={10}
+                maxLength={10}
+                pattern="[6-9][0-9]{9}"
+                title="Enter a 10-digit mobile number starting with 6, 7, 8 or 9."
+                inputMode="numeric"
                 autoComplete="tel"
                 disabled={sending}
-                placeholder="Enter your mobile number"
-                aria-invalid={Boolean(fieldErrors?.mobile)}
+                placeholder="10-digit mobile number"
+                aria-invalid={Boolean(fieldErrors.mobile)}
                 className={inputClass}
+                onBlur={validateField}
+                onInput={(event) => {
+                  // Keep the field to exactly ten digits while typing.
+                  const input = event.currentTarget;
+                  const digits = input.value.replace(/\D/g, "").slice(0, 10);
+                  if (input.value !== digits) input.value = digits;
+                  clearFieldError("mobile");
+                }}
               />
-              {fieldErrors?.mobile && (
+              {fieldErrors.mobile && (
                 <span className="mt-1.5 block text-xs font-semibold text-red-600">
                   {fieldErrors.mobile}
                 </span>
@@ -208,13 +254,16 @@ export default function CampaignForm() {
                 type="email"
                 name="email"
                 required
+                maxLength={254}
                 autoComplete="email"
                 disabled={sending}
                 placeholder="you@institution.com"
-                aria-invalid={Boolean(fieldErrors?.email)}
+                aria-invalid={Boolean(fieldErrors.email)}
                 className={inputClass}
+                onBlur={validateField}
+                onChange={(event) => clearFieldError(event.currentTarget.name)}
               />
-              {fieldErrors?.email && (
+              {fieldErrors.email && (
                 <span className="mt-1.5 block text-xs font-semibold text-red-600">
                   {fieldErrors.email}
                 </span>
@@ -233,10 +282,10 @@ export default function CampaignForm() {
                 autoComplete="organization"
                 disabled={sending}
                 placeholder="Enter institution name"
-                aria-invalid={Boolean(fieldErrors?.institution)}
+                aria-invalid={Boolean(fieldErrors.institution)}
                 className={inputClass}
               />
-              {fieldErrors?.institution && (
+              {fieldErrors.institution && (
                 <span className="mt-1.5 block text-xs font-semibold text-red-600">
                   {fieldErrors.institution}
                 </span>
@@ -261,7 +310,7 @@ export default function CampaignForm() {
               .
             </span>
           </label>
-          {fieldErrors?.consent && (
+          {fieldErrors.consent && (
             <p className="text-xs font-semibold text-red-600">
               {fieldErrors.consent}
             </p>

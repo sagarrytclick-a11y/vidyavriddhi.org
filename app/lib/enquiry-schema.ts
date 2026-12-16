@@ -21,14 +21,25 @@ export const mobileField = z
   .trim()
   .min(1, "Please enter your mobile number.")
   .transform((value) => {
-    const digits = value.replace(/\D/g, "");
+    // Only separators are allowed around the digits, so stray letters cannot
+    // sneak a number through (`abc9839865347xyz` must not validate).
+    const compact = value.replace(/[\s().-]/g, "").replace(/^\+/, "");
     // Drop a country code or trunk prefix: 919839865347 / 09839865347.
-    const local = digits.replace(/^(?:91|0)(?=\d{10}$)/, "");
-    return local.length === 10 ? `+91${local}` : value;
+    const local = compact.replace(/^(?:91|0)(?=\d{10}$)/, "");
+    return /^\d{10}$/.test(local) ? `+91${local}` : value;
   })
   .refine((value) => /^\+91[6-9]\d{9}$/.test(value), {
     error: "Enter a valid 10-digit mobile number, e.g. 98398 65347.",
   });
+
+/** Work email, exported so the form can validate it on blur. */
+export const emailField = z
+  .string({ error: "Please enter your work email." })
+  .trim()
+  .toLowerCase()
+  .min(1, "Please enter your work email.")
+  .max(254, "That email address is too long.")
+  .pipe(z.email("Enter a valid email address, e.g. name@institution.com."));
 
 export const enquirySchema = z.object({
   fullName: z
@@ -39,14 +50,7 @@ export const enquirySchema = z.object({
 
   mobile: mobileField,
 
-  email: z
-    .string({ error: "Please enter your work email." })
-    .trim()
-    .toLowerCase()
-    .min(1, "Please enter your work email.")
-    .pipe(
-      z.email("Enter a valid email address, e.g. name@institution.com."),
-    ),
+  email: emailField,
 
   institution: z
     .string({ error: "Please enter your institution or company." })
